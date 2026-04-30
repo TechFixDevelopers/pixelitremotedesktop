@@ -152,7 +152,10 @@ export default function SesionesPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors">
+                  <button
+                    onClick={() => window.location.href = `/sesiones/${session.id}/viewer`}
+                    className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  >
                     <Eye className="size-3.5" />
                     Ver pantalla
                   </button>

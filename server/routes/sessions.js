@@ -163,4 +163,36 @@ router.post("/link-consent", (req, res) => {
   res.json({ linked: true, sessionId, consentSessionId, method });
 });
 
+// ── GET /api/sessions/:sessionId/connect
+router.get("/:sessionId/connect", (req, res) => {
+  const { sessionId } = req.params;
+  const session = db.sessionById(sessionId);
+
+  if (!session) {
+    return res.status(404).json({ error: "Sesión no encontrada" });
+  }
+
+  if (session.status !== "active") {
+    return res.status(400).json({ error: `Sesión ${session.status}` });
+  }
+
+  const meshNodeId = session.mesh_node_id;
+  if (!meshNodeId) {
+    return res.status(400).json({ error: "Sesión sin nodo MeshCentral asignado" });
+  }
+
+  const meshWebUrl = process.env.MESH_WEB_URL || "https://localhost:443";
+  const deviceUrl = `${meshWebUrl}/default/?gotonode=${encodeURIComponent(meshNodeId)}&viewmode=10&hide=31`;
+
+  res.json({
+    sessionId,
+    clientName: session.client_name,
+    soporteName: session.soporte_name,
+    meshNodeId,
+    meshWebUrl,
+    deviceUrl,
+    instructions: "Abrí esta URL en una pestaña nueva. Si no estás logueado en MeshCentral, iniciá sesión con tus credenciales de admin.",
+  });
+});
+
 module.exports = router;
