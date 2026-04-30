@@ -1,0 +1,230 @@
+@import "shadcn/tailwind.css";
+@import "tw-animate-css";
+@import "tailwindcss";
+
+/* ─── Pixel IT · Dark-First Design System ─── */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ═══════════════════════════════════════════════
+   DESIGN TOKENS · PIXEL IT BRAND
+   ═══════════════════════════════════════════════ */
+
+@theme inline {
+  /* ── Fonts ── */
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+
+  /* ── Brand Anchors ── */
+  --color-brand-navy: #1E2A5E;
+  --color-brand-cyan: #15B9EE;
+  --color-brand-lime: #8FC33F;
+
+  /* ── Neutral Ramp (gray-50 → gray-950) ── */
+  --color-gray-50: #F7F9FC;
+  --color-gray-100: #EEF2F7;
+  --color-gray-200: #DDE4EE;
+  --color-gray-300: #C3CEDC;
+  --color-gray-400: #8B98AD;
+  --color-gray-500: #5E6B82;
+  --color-gray-600: #3F4A5E;
+  --color-gray-700: #252D42;
+  --color-gray-800: #141A2E;
+  --color-gray-900: #0A0E1F;
+  --color-gray-950: #05070F;
+
+  /* ── Semantic / State ── */
+  --color-success: #16C47F;
+  --color-warning: #F5B841;
+  --color-danger: #F04438;
+  --color-info: #15B9EE;
+
+  /* ── Core Theme (mapped to shadcn) ── */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* ── Chart ── */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* ── Sidebar ── */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* ── Radii (Pixel IT grid) ── */
+  --radius-xs: calc(var(--radius) * 0.5);
+  --radius-sm: calc(var(--radius) * 0.75);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) * 1.5);
+  --radius-xl: calc(var(--radius) * 2);
+  --radius-2xl: calc(var(--radius) * 2.4);
+  --radius-3xl: calc(var(--radius) * 3);
+  --radius-4xl: calc(var(--radius) * 4);
+
+  /* ── Spacing (4pt grid) ── */
+  --spacing-sp-1: 0.25rem;
+  --spacing-sp-2: 0.5rem;
+  --spacing-sp-4: 1rem;
+  --spacing-sp-6: 1.5rem;
+  --spacing-sp-10: 2.5rem;
+  --spacing-sp-16: 4rem;
+  --spacing-sp-24: 6rem;
+}
+
+/* ═══════════════════════════════════════════════
+   DARK THEME (default / forced)
+   ═══════════════════════════════════════════════ */
+
+:root {
+  /* Base */
+  --background: #0A0E1F;
+  --foreground: #EEF2F7;
+  --radius: 0.5rem;
+
+  /* Cards & Popovers */
+  --card: #141A2E;
+  --card-foreground: #EEF2F7;
+  --popover: #141A2E;
+  --popover-foreground: #EEF2F7;
+
+  /* Primary = Cyan (CTA / signal) */
+  --primary: #15B9EE;
+  --primary-foreground: #05070F;
+
+  /* Secondary = Navy */
+  --secondary: #1E2A5E;
+  --secondary-foreground: #EEF2F7;
+
+  /* Muted */
+  --muted: #252D42;
+  --muted-foreground: #8B98AD;
+
+  /* Accent = Lime */
+  --accent: #8FC33F;
+  --accent-foreground: #05070F;
+
+  /* Destructive */
+  --destructive: #F04438;
+  --destructive-foreground: #EEF2F7;
+
+  /* Borders & Inputs */
+  --border: rgb(255 255 255 / 0.12);
+  --input: rgb(255 255 255 / 0.15);
+  --ring: #15B9EE;
+
+  /* Chart */
+  --chart-1: #15B9EE;
+  --chart-2: #8FC33F;
+  --chart-3: #1E2A5E;
+  --chart-4: #16C47F;
+  --chart-5: #F5B841;
+
+  /* Sidebar */
+  --sidebar: #0A0E1F;
+  --sidebar-foreground: #DDE4EE;
+  --sidebar-primary: #15B9EE;
+  --sidebar-primary-foreground: #05070F;
+  --sidebar-accent: #141A2E;
+  --sidebar-accent-foreground: #15B9EE;
+  --sidebar-border: rgb(255 255 255 / 0.06);
+  --sidebar-ring: #15B9EE;
+
+  color-scheme: dark;
+}
+
+/* ═══════════════════════════════════════════════
+   LIGHT THEME (soporte futuro)
+   ═══════════════════════════════════════════════ */
+
+.light {
+  --background: #F7F9FC;
+  --foreground: #0A0E1F;
+  --card: #FFFFFF;
+  --card-foreground: #0A0E1F;
+  --popover: #FFFFFF;
+  --popover-foreground: #0A0E1F;
+  --primary: #15B9EE;
+  --primary-foreground: #FFFFFF;
+  --secondary: #1E2A5E;
+  --secondary-foreground: #FFFFFF;
+  --muted: #EEF2F7;
+  --muted-foreground: #5E6B82;
+  --accent: #8FC33F;
+  --accent-foreground: #0A0E1F;
+  --destructive: #F04438;
+  --border: #DDE4EE;
+  --input: #DDE4EE;
+  --ring: #15B9EE;
+  --chart-1: #15B9EE;
+  --chart-2: #8FC33F;
+  --chart-3: #1E2A5E;
+  --chart-4: #16C47F;
+  --chart-5: #F5B841;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #0A0E1F;
+  --sidebar-primary: #15B9EE;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #EEF2F7;
+  --sidebar-accent-foreground: #1E2A5E;
+  --sidebar-border: #DDE4EE;
+  --sidebar-ring: #15B9EE;
+  color-scheme: light;
+}
+
+/* ═══════════════════════════════════════════════
+   BASE LAYER
+   ═══════════════════════════════════════════════ */
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  /* ── Pixel IT glow effects ── */
+  .glow-cyan {
+    box-shadow: 0 0 20px rgb(21 185 238 / 0.15), 0 0 40px rgb(21 185 238 / 0.05);
+  }
+
+  .glow-lime {
+    box-shadow: 0 0 20px rgb(143 195 63 / 0.15), 0 0 40px rgb(143 195 63 / 0.05);
+  }
+
+  /* ── Engineered hairline borders ── */
+  .border-hairline {
+    border-width: 0.5px;
+  }
+}
