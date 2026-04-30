@@ -1,36 +1,70 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Pixel IT Connect
 
-## Getting Started
+Plataforma de soporte remoto auto-hospedada para Pixel IT. Soporte atendido con consentimiento explícito del cliente (código 6 dígitos por email/SMS).
 
-First, run the development server:
+## Stack
+
+- **Frontend**: Next.js 16 (App Router)
+- **API**: Express.js (puerto 3002)
+- **Remote Desktop**: MeshCentral (puerto 443)
+- **Email**: Resend
+- **Design**: Pixel IT brand (Navy #1E2A5E, Cyan #15B9EE, Lime #8FC33F), Geist font, dark-first
+
+## Requisitos
+
+- Node.js 18+
+- MeshCentral server corriendo en `D:\Dev\pixelit-remote-server`
+- Resend API key
+
+## Setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env
+# Editar .env con las credenciales reales
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Desarrollo
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+# Solo frontend
+npm run dev
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+# Solo API
+npm run server
 
-## Learn More
+# Ambos
+npm run dev:all
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Build
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run build
+npm start
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Estructura
 
-## Deploy on Vercel
+```
+src/
+  app/                    # Next.js App Router
+    (dashboard)/          # Layout + páginas protegidas
+    login/                # Login page
+  components/             # UI components (shadcn/ui)
+  lib/                    # Utils, API client
+server/
+  routes/                 # API endpoints
+    agents.js             # Descarga de agentes
+    auth.js               # Autenticación
+    clients.js            # Sincronización de clientes
+    consent.js            # Códigos de consentimiento
+    sessions.js           # Sesiones remotas
+  middleware/             # Auth middleware
+  scripts/                # Agent installer pipeline
+  services/               # Email service (Resend)
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Licencia
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Propietario — Pixel IT
