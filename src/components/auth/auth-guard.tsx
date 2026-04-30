@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { api } from "@/lib/api";
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -16,16 +17,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     }
 
     // Verify token is still valid
-    fetch("http://localhost:3002/api/auth/verify", {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error("Invalid token");
-      })
+    // #18: Only clear tokens/redirect on 401 (handled by api module).
+    // On network errors, just stop checking and let user stay.
+    api.get("/api/auth/verify")
       .catch(() => {
-        localStorage.removeItem("pixelit_token");
-        localStorage.removeItem("pixelit_user");
-        router.push("/login");
+        // Network error or 401 already handled by api module — don't clear tokens here
       })
       .finally(() => setChecking(false));
   }, [router]);

@@ -7,6 +7,17 @@ const FROM_EMAIL = process.env.FROM_EMAIL || "Pixel IT Connect <noreply@pixelit.
 const APP_NAME = "Pixel IT Connect";
 const APP_URL = process.env.APP_URL || "http://localhost:3000";
 
+// #17: HTML-encode user-provided strings to prevent XSS
+function escapeHtml(str) {
+  if (!str) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#x27;");
+}
+
 // HTML Email template
 function buildConsentEmailHtml({ soporteName, code, expiresInMinutes }) {
   return `
@@ -46,7 +57,7 @@ function buildConsentEmailHtml({ soporteName, code, expiresInMinutes }) {
                 Solicitud de acceso remoto
               </h1>
               <p style="margin:0 0 24px;font-size:14px;color:#8B98AD;line-height:1.6;">
-                <strong style="color:#15B9EE;">${soporteName}</strong> solicita acceso remoto a tu equipo.
+                <strong style="color:#15B9EE;">${escapeHtml(soporteName)}</strong> solicita acceso remoto a tu equipo.
               </p>
 
               <!-- Code Box -->
@@ -118,7 +129,7 @@ function buildApprovalEmailHtml({ soporteName, clientName }) {
                 <div style="display:inline-block;width:56px;height:56px;background:rgba(22,196,127,0.1);border-radius:50%;line-height:56px;font-size:28px;margin-bottom:16px;">✅</div>
                 <h1 style="margin:0 0 8px;font-size:22px;font-weight:600;color:#EEF2F7;">Acceso aprobado</h1>
                 <p style="margin:0;font-size:14px;color:#8B98AD;line-height:1.6;">
-                  <strong style="color:#16C47F;">${soporteName}</strong> ahora tiene acceso remoto a <strong style="color:#EEF2F7;">${clientName || "tu equipo"}</strong>.
+                  <strong style="color:#16C47F;">${escapeHtml(soporteName)}</strong> ahora tiene acceso remoto a <strong style="color:#EEF2F7;">${escapeHtml(clientName) || "tu equipo"}</strong>.
                 </p>
                 <p style="margin:16px 0 0;font-size:12px;color:#5E6B82;">
                   Podés finalizar la sesión en cualquier momento desde el indicador de acceso remoto en tu pantalla.
@@ -148,7 +159,7 @@ async function sendConsentEmail({ to, code, soporteName, expiresInMinutes = 15 }
     const { data, error } = await resend.emails.send({
       from: FROM_EMAIL,
       to: [to],
-      subject: `Código de acceso remoto — ${code}`,
+      subject: "Solicitud de acceso remoto",
       html,
     });
 

@@ -81,7 +81,7 @@ router.post("/start", (req, res) => {
     sessionId,
     clientId,
     clientName,
-    soporteName || "Carlos Carabajal",
+    soporteName || req.user.name,
     meshNodeId || null,
     "Ver y controlar",
     consentMethod || null,
@@ -89,7 +89,7 @@ router.post("/start", (req, res) => {
     startedAt
   );
 
-  console.log(`[SESSION STARTED] ${sessionId} | Client: ${clientName} | Soporte: ${soporteName || "Carlos Carabajal"}`);
+  console.log(`[SESSION STARTED] ${sessionId} | Client: ${clientName} | Soporte: ${soporteName || req.user.name}`);
 
   res.json({
     sessionId,

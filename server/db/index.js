@@ -33,6 +33,7 @@ db.exec(`
     password_hash TEXT NOT NULL,
     name TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'admin',
+    token_version INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
@@ -61,6 +62,7 @@ db.exec(`
     soporte_name TEXT NOT NULL,
     method TEXT NOT NULL CHECK(method IN ('email','sms')),
     status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','expired')),
+    failed_attempts INTEGER NOT NULL DEFAULT 0,
     expires_at INTEGER NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     approved_at TEXT,
@@ -97,16 +99,44 @@ db.exec(`
   );
 `);
 
-// ── Seed default admin user (bcrypt hash of "PixelIT2026!") ─────
-const seedUser = db.prepare(`
-  INSERT OR IGNORE INTO users (id, username, password_hash, name, role)
-  VALUES (?, ?, ?, ?, ?)
+// ── Indexes ────────────────────────────────────────────────────
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_sessions_client_status ON active_sessions(client_id, status);
+  CREATE INDEX IF NOT EXISTS idx_consent_status ON consent_codes(status);
+  CREATE INDEX IF NOT EXISTS idx_clients_online ON clients(online);
 `);
 
-// Simple SHA-256 hash for seeding (will use bcrypt for real auth)
+// ── Migrations (add columns to existing databases) ──────────────
+const userColumns = db.prepare("PRAGMA table_info(users)").all().map(c => c.name);
+if (!userColumns.includes("token_version")) {
+  db.exec("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1");
+  console.log("[DB] Migration: added token_version column to users");
+}
+
+const consentColumns = db.prepare("PRAGMA table_info(consent_codes)").all().map(c => c.name);
+if (!consentColumns.includes("failed_attempts")) {
+  db.exec("ALTER TABLE consent_codes ADD COLUMN failed_attempts INTEGER NOT NULL DEFAULT 0");
+  console.log("[DB] Migration: added failed_attempts column to consent_codes");
+}
+
+// ── Seed default admin user ─────
+if (!process.env.ADMIN_PASSWORD) {
+  console.error("[FATAL] ADMIN_PASSWORD environment variable is required. Set it in your .env file.");
+  process.exit(1);
+}
+
 const bcrypt = require("bcryptjs");
-const defaultHash = bcrypt.hashSync("PixelIT2026!", 10);
-seedUser.run(crypto.randomUUID(), "carlos", defaultHash, "Carlos Carabajal", "admin");
+const stmtFindAdmin = db.prepare("SELECT id FROM users WHERE username = 'carlos'");
+const existingAdmin = stmtFindAdmin.get();
+
+if (!existingAdmin) {
+  const seedUser = db.prepare(`
+    INSERT OR IGNORE INTO users (id, username, password_hash, name, role)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  const defaultHash = bcrypt.hashSync(process.env.ADMIN_PASSWORD, 10);
+  seedUser.run(crypto.randomUUID(), "carlos", defaultHash, "Carlos Carabajal", "admin");
+}
 
 // ── Seed demo clients ────────────────────────────────────────────
 const seedClients = db.prepare(`
@@ -133,23 +163,27 @@ insertDemo();
 
 // Users
 const stmtFindUserByUsername = db.prepare("SELECT * FROM users WHERE username = ?");
+const stmtUpdateTokenVersion = db.prepare("UPDATE users SET token_version = token_version + 1 WHERE id = ?");
 
 // Clients
-const stmtAllClients = db.prepare("SELECT * FROM clients ORDER BY online DESC, name ASC");
+const stmtAllClients = db.prepare("SELECT * FROM clients ORDER BY online DESC, name ASC LIMIT 200");
 const stmtClientById = db.prepare("SELECT * FROM clients WHERE id = ?");
 const stmtClientByMeshNode = db.prepare("SELECT * FROM clients WHERE mesh_node_id = ?");
-const stmtInsertClient = db.prepare(`INSERT OR REPLACE INTO clients (id, mesh_node_id, name, os, ip, online, last_seen, domain) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+const stmtInsertClient = db.prepare(`INSERT OR IGNORE INTO clients (id, mesh_node_id, name, os, ip, online, last_seen, domain) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
 const stmtUpdateClientOnline = db.prepare("UPDATE clients SET online = ?, last_seen = ?, updated_at = datetime('now') WHERE mesh_node_id = ?");
 const stmtUpdateClientFromSync = db.prepare(`UPDATE clients SET online = 1, last_seen = ?, name = ?, os = ?, ip = ?, mesh_id = ?, mesh_name = ?, agent_version = ?, updated_at = datetime('now') WHERE mesh_node_id = ?`);
+const stmtUpdateClientFromRegister = db.prepare(`UPDATE clients SET online = 1, last_seen = ?, name = ?, os = ?, ip = ?, updated_at = datetime('now') WHERE mesh_node_id = ?`);
 
 // Consent
 const stmtInsertConsent = db.prepare(`INSERT INTO consent_codes (session_id, code, email, phone, client_id, soporte_name, method, status, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`);
 const stmtConsentById = db.prepare("SELECT * FROM consent_codes WHERE session_id = ?");
 const stmtUpdateConsentStatus = db.prepare("UPDATE consent_codes SET status = ?, approved_at = ?, rejected_at = ? WHERE session_id = ?");
+const stmtIncrementFailedAttempts = db.prepare("UPDATE consent_codes SET failed_attempts = failed_attempts + 1 WHERE session_id = ?");
 
 // Sessions
 const stmtActiveSessions = db.prepare("SELECT * FROM active_sessions WHERE status = 'active' ORDER BY started_at DESC");
-const stmtSessionById = db.prepare("SELECT * FROM active_sessions WHERE id = ? UNION ALL SELECT * FROM session_history WHERE id = ?");
+const stmtSessionByIdActive = db.prepare("SELECT * FROM active_sessions WHERE id = ?");
+const stmtSessionByIdHistory = db.prepare("SELECT * FROM session_history WHERE id = ?");
 const stmtInsertSession = db.prepare(`INSERT INTO active_sessions (id, client_id, client_name, soporte_name, mesh_node_id, type, status, consent_method, consent_session_id, started_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`);
 const stmtEndSession = db.prepare("UPDATE active_sessions SET status = 'ended', ended_at = ? WHERE id = ?");
 const stmtMoveToHistory = db.prepare(`INSERT INTO session_history (id, client_id, client_name, soporte_name, mesh_node_id, type, status, consent_method, consent_session_id, started_at, ended_at, duration_seconds) SELECT id, client_id, client_name, soporte_name, mesh_node_id, type, status, consent_method, consent_session_id, started_at, ended_at, CAST((julianday(ended_at) - julianday(started_at)) * 86400 AS INTEGER) FROM active_sessions WHERE id = ? AND status = 'ended'`);
@@ -166,6 +200,7 @@ module.exports = {
   db,
   // Users
   findUserByUsername: (username) => stmtFindUserByUsername.get(username),
+  updateUserTokenVersion: (userId) => stmtUpdateTokenVersion.run(userId),
   // Clients
   allClients: () => stmtAllClients.all(),
   clientById: (id) => stmtClientById.get(id),
@@ -176,25 +211,32 @@ module.exports = {
     stmtUpdateClientOnline.run(online ? 1 : 0, lastSeen, nodeId),
   updateClientFromSync: (lastSeen, name, os, ip, meshId, meshName, agentVersion, nodeId) =>
     stmtUpdateClientFromSync.run(lastSeen, name, os, ip, meshId, meshName, agentVersion, nodeId),
+  updateClientFromRegister: (lastSeen, name, os, ip, nodeId) =>
+    stmtUpdateClientFromRegister.run(lastSeen, name, os, ip, nodeId),
   // Consent
   insertConsent: (sessionId, code, email, phone, clientId, soporteName, method, expiresAt) =>
     stmtInsertConsent.run(sessionId, code, email, phone, clientId, soporteName, method, expiresAt),
   consentById: (sessionId) => stmtConsentById.get(sessionId),
   updateConsentStatus: (sessionId, status, approvedAt = null, rejectedAt = null) =>
     stmtUpdateConsentStatus.run(status, approvedAt, rejectedAt, sessionId),
+  incrementConsentFailedAttempts: (sessionId) =>
+    stmtIncrementFailedAttempts.run(sessionId),
   // Sessions
   activeSessions: () => stmtActiveSessions.all(),
   sessionById: (id) => {
-    const active = db.prepare("SELECT * FROM active_sessions WHERE id = ?").get(id);
+    const active = stmtSessionByIdActive.get(id);
     if (active) return active;
-    return db.prepare("SELECT * FROM session_history WHERE id = ?").get(id);
+    return stmtSessionByIdHistory.get(id);
   },
   insertSession: (id, clientId, clientName, soporteName, meshNodeId, type, consentMethod, consentSessionId, startedAt) =>
     stmtInsertSession.run(id, clientId, clientName, soporteName, meshNodeId, type, consentMethod, consentSessionId, startedAt),
   endSession: (id, endedAt) => {
-    stmtEndSession.run(endedAt, id);
-    stmtMoveToHistory.run(id);
-    stmtDeleteActiveSession.run(id);
+    const endSessionTx = db.transaction(() => {
+      stmtEndSession.run(endedAt, id);
+      stmtMoveToHistory.run(id);
+      stmtDeleteActiveSession.run(id);
+    });
+    endSessionTx();
   },
   historySessions: (limit, offset) => stmtHistorySessions.all(limit, offset),
   historyCount: () => stmtHistoryCount.get().total,

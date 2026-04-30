@@ -22,6 +22,17 @@ const streamPipeline = promisify(pipeline);
 
 const MESH_SERVER_URL = process.env.MESH_SERVER_URL || "https://localhost:443";
 
+// #9: Sanitize batch metacharacters to prevent command injection
+function sanitizeBatParam(str) {
+  if (typeof str !== "string") return "";
+  return String(str)
+    .replace(/[&|<>":%\r\n]/g, "")   // strip batch metacharacters
+    .replace(/\0/g, "");                // strip null bytes
+}
+
+// #21: Validate meshid/agentid format (alphanumeric + dashes only)
+const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
+
 // Map platform strings to agent IDs
 const AGENT_IDS = {
   "windows-x64": 2,
@@ -33,15 +44,39 @@ const AGENT_IDS = {
   "osx-arm": 13,
 };
 
-async function downloadFile(url, dest) {
+async function downloadFile(url, dest, redirectCount = 5) {
+  if (redirectCount <= 0) {
+    return Promise.reject(new Error("Too many redirects"));
+  }
+
+  // Validate redirect URLs stay within MeshCentral server
+  const allowedOrigin = new URL(MESH_SERVER_URL).origin;
+
   return new Promise((resolve, reject) => {
+    // Validate URL stays within allowed origin
+    try {
+      const parsedUrl = new URL(url);
+      if (parsedUrl.origin !== allowedOrigin) {
+        return reject(new Error(`Redirect to external origin blocked: ${parsedUrl.origin}`));
+      }
+    } catch (e) {
+      return reject(new Error(`Invalid URL: ${url}`));
+    }
+
     const proto = url.startsWith("https") ? https : http;
+
+    // #15: Only allow self-signed certs when explicitly enabled
+    const options = {};
+    if (url.startsWith("https") && process.env.MESH_ALLOW_SELF_SIGNED === "true") {
+      options.rejectUnauthorized = false;
+    }
+
     const file = fs.createWriteStream(dest);
-    proto.get(url, (res) => {
+    const req = proto.get(url, options, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         file.close();
         fs.unlinkSync(dest);
-        return downloadFile(res.headers.location, dest).then(resolve).catch(reject);
+        return downloadFile(res.headers.location, dest, redirectCount - 1).then(resolve).catch(reject);
       }
       if (res.statusCode !== 200) {
         file.close();
@@ -52,7 +87,16 @@ async function downloadFile(url, dest) {
         if (err) reject(err);
         else resolve();
       });
-    }).on("error", (err) => {
+    });
+
+    // #29: 30-second timeout
+    req.setTimeout(30000, () => {
+      req.destroy();
+      try { fs.unlinkSync(dest); } catch (_) {}
+      reject(new Error("Timeout downloading file"));
+    });
+
+    req.on("error", (err) => {
       try { fs.unlinkSync(dest); } catch (_) {}
       reject(err);
     });
@@ -60,6 +104,14 @@ async function downloadFile(url, dest) {
 }
 
 function buildInstallBat(server, domain, meshid, agentid, clientName) {
+  // #9: Sanitize all user-provided values interpolated into the batch file
+  const safeServer = sanitizeBatParam(server);
+  const safeDomain = sanitizeBatParam(domain);
+  const safeMeshid = sanitizeBatParam(meshid);
+  const safeAgentid = sanitizeBatParam(String(agentid));
+  const safeClientName = sanitizeBatParam(clientName || "");
+  const safeApiUrl = sanitizeBatParam(process.env.API_URL || "http://localhost:3002");
+
   return `@echo off
 REM ============================================================
 REM Pixel IT Connect — Agent Installer (Permanent Install)
@@ -69,12 +121,12 @@ REM ============================================================
 
 setlocal enabledelayedexpansion
 
-set "SERVER=${server}"
-set "DOMAIN=${domain}"
-set "MESHID=${meshid}"
-set "AGENTID=${agentid}"
-set "CLIENTNAME=${clientName || ""}"
-set "API_URL=${process.env.API_URL || "http://localhost:3002"}"
+set "SERVER=${safeServer}"
+set "DOMAIN=${safeDomain}"
+set "MESHID=${safeMeshid}"
+set "AGENTID=${safeAgentid}"
+set "CLIENTNAME=${safeClientName}"
+set "API_URL=${safeApiUrl}"
 
 set "TEMP_DIR=%TEMP%\\pixelit-agent-install"
 
@@ -125,10 +177,19 @@ pause`;
 // ── GET /api/agents/download ──────────────────────────────────
 router.get("/download", async (req, res) => {
   const { meshid, agentid = "2", clientName = "" } = req.query;
-  const domain = "default";
+  // #33: Use env var for domain
+  const domain = process.env.MESH_DOMAIN || "default";
 
   if (!meshid) {
     return res.status(400).json({ error: "meshid is required" });
+  }
+
+  // #21: Validate meshid and agentid format
+  if (!SAFE_ID_REGEX.test(meshid)) {
+    return res.status(400).json({ error: "Invalid meshid format" });
+  }
+  if (!SAFE_ID_REGEX.test(String(agentid))) {
+    return res.status(400).json({ error: "Invalid agentid format" });
   }
 
   const server = MESH_SERVER_URL;
@@ -183,13 +244,9 @@ $zip.Dispose()
       const { execSync } = require("child_process");
       execSync(`powershell -Command "${ps}"`, { stdio: "pipe" });
     } else {
-      // Unix fallback: just stream the files without compression
-      res.setHeader("Content-Type", "application/octet-stream");
-      res.setHeader("Content-Disposition", "attachment; filename=PixelIT-Agent-files");
-      fs.createReadStream(agentPath).pipe(res);
-      fs.createReadStream(mshPath).pipe(res);
-      fs.createReadStream(batPath).pipe(res);
-      return;
+      // #14: Non-Windows — return clear error instead of corrupt output
+      try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) {}
+      return res.status(501).json({ error: "Agent package generation only supported on Windows" });
     }
 
     // Stream zip to response

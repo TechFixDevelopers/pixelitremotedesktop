@@ -5,6 +5,9 @@ const jwt = require("jsonwebtoken");
 const db = require("../db");
 const { JWT_SECRET, JWT_EXPIRES_IN } = require("../middleware/auth");
 
+// Generate a proper bcrypt hash at module load for constant-time comparison on failed login
+const DUMMY_HASH = bcrypt.hashSync("dummy-for-constant-time-comparison", 10);
+
 // ── POST /api/auth/login
 router.post("/login", (req, res) => {
   const { username, password } = req.body;
@@ -16,6 +19,8 @@ router.post("/login", (req, res) => {
   const user = db.findUserByUsername(username);
 
   if (!user) {
+    // Still run bcrypt to maintain constant time and prevent enumeration
+    bcrypt.compareSync(password, DUMMY_HASH);
     return res.status(401).json({ error: "Usuario o contraseña incorrectos" });
   }
 
@@ -31,6 +36,7 @@ router.post("/login", (req, res) => {
       username: user.username,
       name: user.name,
       role: user.role,
+      tokenVersion: user.token_version,
     },
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES_IN }
@@ -60,6 +66,13 @@ router.get("/verify", (req, res) => {
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
+
+    // Verify token hasn't been revoked (token_version mismatch)
+    const user = db.findUserByUsername(decoded.username);
+    if (!user || user.token_version !== decoded.tokenVersion) {
+      return res.status(401).json({ valid: false, error: "Token revocado" });
+    }
+
     res.json({
       valid: true,
       user: {

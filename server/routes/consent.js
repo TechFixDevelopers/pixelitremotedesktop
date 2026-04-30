@@ -14,12 +14,21 @@ function generateSessionId() {
   return crypto.randomUUID();
 }
 
+// Email format validation
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Phone format validation
+const PHONE_REGEX = /^\+?[\d\s()-]{7,15}$/;
+
 // ── POST /api/consent/send-email
 router.post("/send-email", async (req, res) => {
   const { email, clientId, soporteName = "Soporte Pixel IT" } = req.body;
 
   if (!email || !clientId) {
     return res.status(400).json({ error: "email and clientId are required" });
+  }
+
+  if (!EMAIL_REGEX.test(email)) {
+    return res.status(400).json({ error: "Invalid email format" });
   }
 
   const code = generateCode();
@@ -36,17 +45,23 @@ router.post("/send-email", async (req, res) => {
     expiresInMinutes: 15,
   });
 
-  if (!result.ok) {
-    console.error(`[Consent email failed] ${result.error}`);
+  // #16: Include sent status in response
+  const sent = result.ok;
+
+  if (!sent) {
+    console.error(`[Consent email failed] Session: ${sessionId} | Error: ${result.error}`);
   }
 
-  console.log(`[CONSENT REQUEST] Email: ${email} | Code: ${code} | Session: ${sessionId}`);
+  // #4: Log only session ID and action, not PII/code
+  console.log(`[CONSENT REQUEST] Session: ${sessionId} | Action: email`);
 
   res.json({
     sessionId,
-    message: `Código enviado a ${email}`,
+    message: sent ? `Código enviado a ${email}` : "No se pudo enviar el email. Intentalo de nuevo.",
     expiresIn: 900,
-    ...(process.env.SHOW_CODE === "true"
+    sent,
+    ...(sent ? null : { warning: "Email delivery failed" }),
+    ...(process.env.NODE_ENV !== "production" && process.env.SHOW_CODE === "true"
       ? { _demo_code: code }
       : {}),
   });
@@ -54,26 +69,17 @@ router.post("/send-email", async (req, res) => {
 
 // ── POST /api/consent/send-sms
 router.post("/send-sms", (req, res) => {
-  const { phone, clientId, soporteName = "Soporte Pixel IT" } = req.body;
+  return res.status(501).json({ error: "SMS sending is not yet available. Please use email instead." });
 
-  if (!phone || !clientId) {
-    return res.status(400).json({ error: "phone and clientId are required" });
-  }
+  // const { phone, clientId, soporteName = "Soporte Pixel IT" } = req.body;
 
-  const code = generateCode();
-  const sessionId = generateSessionId();
-  const expiresAt = Date.now() + 15 * 60 * 1000;
+  // if (!phone || !clientId) {
+  //   return res.status(400).json({ error: "phone and clientId are required" });
+  // }
 
-  db.insertConsent(sessionId, code, null, phone, clientId, soporteName, "sms", expiresAt);
-
-  // TODO: Integrate SMS provider (Twilio)
-  console.log(`[SMS CONSENT] To: ${phone} | Code: ${code} | Session: ${sessionId}`);
-
-  res.json({
-    sessionId,
-    message: `Código enviado a ${phone}`,
-    expiresIn: 900,
-  });
+  // if (!PHONE_REGEX.test(phone)) {
+  //   return res.status(400).json({ error: "Invalid phone format" });
+  // }
 });
 
 // ── POST /api/consent/verify
@@ -99,7 +105,14 @@ router.post("/verify", async (req, res) => {
     return res.status(409).json({ error: `Sesión ya ${consent.status}` });
   }
 
+  // #34: Brute-force protection — max 5 attempts
+  if (consent.failed_attempts >= 5) {
+    db.updateConsentStatus(sessionId, "expired");
+    return res.status(410).json({ error: "Demasiados intentos. Solicitá uno nuevo." });
+  }
+
   if (consent.code !== code) {
+    db.incrementConsentFailedAttempts(sessionId);
     return res.status(401).json({ error: "Código incorrecto" });
   }
 
@@ -111,10 +124,11 @@ router.post("/verify", async (req, res) => {
 
   // Send approval notification email
   if (consent.email) {
+    const client = db.clientById(consent.client_id);
     await sendApprovalNotification({
       to: consent.email,
       soporteName: consent.soporte_name,
-      clientName: consent.client_id,
+      clientName: client ? client.name : consent.client_id,
     });
   }
 
@@ -133,6 +147,10 @@ router.post("/reject", (req, res) => {
 
   if (!consent) {
     return res.status(404).json({ error: "Sesión no encontrada" });
+  }
+
+  if (consent.status !== "pending") {
+    return res.status(409).json({ error: `Sesión ya ${consent.status}` });
   }
 
   const now = new Date().toISOString();
